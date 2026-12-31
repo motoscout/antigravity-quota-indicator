@@ -25,7 +25,7 @@ For example: `Quotas: 🟩🟨🟩🟥`
 
 ## How It Works
 
-1. The plugin launches `bin/quota_mcp_server` over stdio MCP.
+1. The plugin launches `bin/run.sh` (which executes `bin/quota_mcp_server`) over stdio MCP.
 2. On startup, the server connects to the local Antigravity Language Server gRPC endpoint using the environment variables injected into plugin MCP servers (`ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN`) and calls `/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`.
 3. It exposes `open_quota_indicator` with both `global` (left navigation drawer) and `aux_pane` (side pane) MCP App entrypoints pointing to an embedded, self-contained HTML view (`ui://antigravity-quota-indicator/app.html`).
 4. A background poller checks quota every 15 seconds (configurable via `QUOTA_POLL_INTERVAL_SECS` or `--interval`) and emits `notifications/tools/list_changed` **only when the `Quotas: <pips>` title actually changes**.
@@ -38,7 +38,7 @@ Download the prebuilt Linux x64 bundle from the [latest release](https://github.
 mkdir -p ~/.gemini/config/plugins/antigravity-quota-indicator
 curl -fsSL https://github.com/motoscout/antigravity-quota-indicator/releases/download/v0.1.0/antigravity-quota-indicator-0.1.0-linux-x64.tar.gz \
   | tar -xz -C ~/.gemini/config/plugins/antigravity-quota-indicator
-chmod +x ~/.gemini/config/plugins/antigravity-quota-indicator/bin/quota_mcp_server
+chmod +x ~/.gemini/config/plugins/antigravity-quota-indicator/bin/run.sh ~/.gemini/config/plugins/antigravity-quota-indicator/bin/quota_mcp_server
 ```
 
 Restart or refresh the Antigravity App if the new plugin does not appear immediately.

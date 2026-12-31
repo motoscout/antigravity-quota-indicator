@@ -12,7 +12,7 @@ echo "Installing to ${PLUGIN_DIR}..."
 rm -rf "${PLUGIN_DIR}"
 mkdir -p "${PLUGIN_DIR}"
 tar -xzf "${BUNDLE}" -C "${PLUGIN_DIR}"
-chmod +x "${PLUGIN_DIR}/bin/quota_mcp_server"
+chmod +x "${PLUGIN_DIR}/bin/run.sh" "${PLUGIN_DIR}/bin/quota_mcp_server"
 
 echo "Installed antigravity-quota-indicator successfully."
 echo "If the plugin does not appear immediately in Antigravity, refresh or restart the app."

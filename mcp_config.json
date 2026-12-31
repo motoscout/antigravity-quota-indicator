@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "quota_indicator": {
-      "command": "${PLUGIN_ROOT}/bin/quota_mcp_server",
-      "args": []
+      "command": "bash",
+      "args": ["${PLUGIN_ROOT}/bin/run.sh"]
     }
   }
 }

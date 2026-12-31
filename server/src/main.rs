@@ -1,6 +1,7 @@
+use std::fs::OpenOptions;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::mpsc;
 
@@ -16,6 +17,17 @@ const APP_URI: &str = "ui://antigravity-quota-indicator/app.html";
 const MIME_TYPE: &str = "text/html;profile=mcp-app";
 const APP_HTML: &str = include_str!("app.html");
 const DEFAULT_POLL_INTERVAL_SECS: u64 = 15;
+const LOG_PATH: &str = "/tmp/antigravity_quota_indicator.log";
+
+fn log_event(msg: &str) {
+    let ts_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(LOG_PATH) {
+        let _ = writeln!(f, "[{}] {}", ts_ms, msg);
+    }
+}
 
 struct Config {
     ls_address: String,
@@ -80,7 +92,7 @@ struct ServerState {
     last_emitted_title: String,
     list_changed_count: u64,
     mock_index: usize,
-    poll_interval_secs: u64,
+    last_conn_status: Option<(bool, Option<String>)>,
 }
 
 struct AppContext {
@@ -101,20 +113,42 @@ impl AppContext {
     }
 
     fn apply_snapshot(&self, snap: QuotaSnapshot) -> (QuotaSnapshot, u64) {
-        let (should_emit, count) = {
+        let (should_emit, count, emitted_title, status_change) = {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let new_title = snap.title.clone();
+            let status = (snap.connected, snap.error.clone());
+            let status_change = if st.last_conn_status.as_ref() != Some(&status) {
+                st.last_conn_status = Some(status.clone());
+                Some(status)
+            } else {
+                None
+            };
             st.snapshot = snap.clone();
             if st.initialized && new_title != st.last_emitted_title {
-                st.last_emitted_title = new_title;
+                st.last_emitted_title = new_title.clone();
                 st.list_changed_count += 1;
-                (true, st.list_changed_count)
+                (true, st.list_changed_count, new_title, status_change)
             } else {
-                (false, st.list_changed_count)
+                (false, st.list_changed_count, new_title, status_change)
             }
         };
 
+        if let Some((connected, err)) = status_change {
+            if connected {
+                log_event(&format!("POLL connected title={}", emitted_title));
+            } else {
+                log_event(&format!(
+                    "POLL disconnected error={}",
+                    err.as_deref().unwrap_or("unknown")
+                ));
+            }
+        }
+
         if should_emit {
+            log_event(&format!(
+                "OUT notifications/tools/list_changed count={} title={}",
+                count, emitted_title
+            ));
             let notif = JsonValue::obj(vec![
                 ("jsonrpc", JsonValue::s("2.0")),
                 ("method", JsonValue::s("notifications/tools/list_changed")),
@@ -337,6 +371,7 @@ async fn handle_message(ctx: &Arc<AppContext>, msg: JsonValue) {
             ]);
 
             send_response(ctx, id, result);
+            log_event(&format!("IN  initialize protocolVersion={}", proto_version));
 
             {
                 let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -352,6 +387,7 @@ async fn handle_message(ctx: &Arc<AppContext>, msg: JsonValue) {
                 let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
                 st.snapshot.title.clone()
             };
+            log_event(&format!("IN  tools/list title={}", title));
             send_response(ctx, id, build_tools_list(&title));
         }
         "tools/call" => {
@@ -428,6 +464,13 @@ async fn handle_message(ctx: &Arc<AppContext>, msg: JsonValue) {
 #[tokio::main]
 async fn main() {
     let config = Config::from_env_and_args();
+    log_event(&format!(
+        "START mode={} poll_interval_secs={} ls_addr_set={} csrf_set={}",
+        if config.mock { "mock" } else { "live" },
+        config.poll_interval_secs,
+        !config.ls_address.is_empty(),
+        !config.csrf_token.is_empty(),
+    ));
     let initial_snapshot = if config.mock {
         QuotaSnapshot::mock_state(0)
     } else {
@@ -443,7 +486,7 @@ async fn main() {
             initialized: false,
             list_changed_count: 0,
             mock_index: 0,
-            poll_interval_secs: poll_interval.as_secs(),
+            last_conn_status: None,
         }),
         stdout_lock: Mutex::new(()),
         grpc_client: tokio::sync::Mutex::new(None),
