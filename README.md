@@ -1,8 +1,8 @@
 # Antigravity Quota Indicator
 
-A live **MCP App** plugin for the Google Antigravity App that surfaces your 4 model quota buckets directly in the left navigation drawer (and auxiliary side pane) as `Quotas: <pips>`, opening a detailed breakdown view when selected.
+A zero-dependency Python **MCP App** plugin for the Google Antigravity App that surfaces your 4 model quota buckets in the left navigation drawer (and auxiliary side pane) as `Quotas: <pips>`, opening a detailed breakdown view when selected.
 
-Compiled hermetically as a single Rust binary with **Bazel** — no Node.js or runtime Python required.
+Runs directly on Python 3.10+ stdlib with **Connect HTTP+JSON** — no build step, no third-party packages, and cross-platform across Linux, macOS, and Windows.
 
 ## Tab Format & Pip Legend
 
@@ -25,54 +25,54 @@ For example: `Quotas: 🟩🟨🟩🟥`
 
 ## How It Works
 
-1. The plugin launches `bin/run.sh` (which executes `bin/quota_mcp_server`) over stdio MCP.
-2. On startup, the server connects to the local Antigravity Language Server gRPC endpoint using the environment variables injected into plugin MCP servers (`ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN`) and calls `/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`.
-3. It exposes `open_quota_indicator` with both `global` (left navigation drawer) and `aux_pane` (side pane) MCP App entrypoints pointing to an embedded, self-contained HTML view (`ui://antigravity-quota-indicator/app.html`).
-4. A background poller checks quota every 15 seconds (configurable via `QUOTA_POLL_INTERVAL_SECS` or `--interval`) and emits `notifications/tools/list_changed` **only when the `Quotas: <pips>` title actually changes**.
+1. Antigravity launches `python3 ${PLUGIN_ROOT}/server.py` over stdio MCP.
+2. When `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN` are available (via env vars or `--ls-address` / `--csrf`), a background thread sends Connect HTTP+JSON `POST` requests to `/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`.
+3. It exposes `open_quota_indicator` with both `global` (left navigation drawer) and `aux_pane` (side pane) MCP App entrypoints pointing to `ui://antigravity-quota-indicator/app.html` (read from `app.html` on disk for instant UI iteration).
+4. It emits `notifications/tools/list_changed` **only after `initialize` and only when the `Quotas: <pips>` title actually changes**.
 
-## Quick Install (GitHub Release)
+## Important Platform Note
 
-Download the prebuilt Linux x64 bundle from the [latest release](https://github.com/motoscout/antigravity-quota-indicator/releases/latest):
+Antigravity's MCP server spawner does **not** currently inject `ANTIGRAVITY_LS_ADDRESS` or `ANTIGRAVITY_CSRF_TOKEN` into plugin MCP server subprocesses (those are only passed to agent shell commands), and the `agy` CLI does not yet provide a non-interactive `agy usage --json` subcommand. As a result, when launched automatically inside the App without those env vars explicitly configured, this plugin displays `Quotas: ⬜⬜⬜⬜` (offline). Once Antigravity exposes a sanctioned read-only quota API for plugins, this server is ready to connect directly without re-architecting.
+
+For UI previews or offline testing, pass `--mock` to cycle through all 4 pip states on **Refresh**.
+
+## Install
+
+Clone directly into your Antigravity plugins directory:
 
 ```bash
-mkdir -p ~/.gemini/config/plugins/antigravity-quota-indicator
-curl -fsSL https://github.com/motoscout/antigravity-quota-indicator/releases/download/v0.1.0/antigravity-quota-indicator-0.1.0-linux-x64.tar.gz \
-  | tar -xz -C ~/.gemini/config/plugins/antigravity-quota-indicator
-chmod +x ~/.gemini/config/plugins/antigravity-quota-indicator/bin/run.sh ~/.gemini/config/plugins/antigravity-quota-indicator/bin/quota_mcp_server
+git clone https://github.com/motoscout/antigravity-quota-indicator.git \
+  ~/.gemini/config/plugins/antigravity-quota-indicator
 ```
 
-Restart or refresh the Antigravity App if the new plugin does not appear immediately.
-
-## Build From Source (Bazel)
-
-Requires [Bazelisk](https://github.com/bazelbuild/bazelisk) / Bazel `9.1.1` (pinned in `.bazelversion`).
+Or run the install script from a local checkout:
 
 ```bash
-# Run unit tests
-bazel test //server:quota_mcp_server_test --test_output=errors
-
-# Build optimized release binary and plugin bundle
-bazel build -c opt //server:quota_mcp_server //packaging:plugin_bundle
-
-# Build and install directly to ~/.gemini/config/plugins/antigravity-quota-indicator
 ./scripts/install.sh
 ```
 
-The packaged tarball is written to `bazel-bin/packaging/antigravity-quota-indicator-0.1.0-linux-x64.tar.gz`.
+Reload MCP servers (or restart the Antigravity App) if the plugin does not appear immediately.
 
 ## CLI Flags & Environment Variables
 
 | Flag | Env Var | Default | Description |
 | --- | --- | --- | --- |
 | `--ls-address` | `ANTIGRAVITY_LS_ADDRESS` | — | Local Antigravity Language Server address (`host:port`) |
-| `--csrf` | `ANTIGRAVITY_CSRF_TOKEN` | — | CSRF token for `x-codeium-csrf-token` metadata |
+| `--csrf` | `ANTIGRAVITY_CSRF_TOKEN` | — | CSRF token for `x-codeium-csrf-token` header |
 | `--interval` | `QUOTA_POLL_INTERVAL_SECS` | `15` | Background polling interval in seconds |
+| `--html` | `QUOTA_APP_HTML` | `./app.html` | Path to self-contained MCP App HTML document |
 | `--mock` | — | `false` | Run with mock cycling quota states (for offline testing) |
 
-## Repository Layout
+## Running Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Layout
 
 - `plugin.json`, `mcp_config.json`, `assets/logo.svg` — Antigravity plugin manifest, MCP config, and icon
-- `proto/quota_summary.proto` — Verified `RetrieveUserQuotaSummary` wire schema (including the `QuotaSummaryGroups` wrapper)
-- `server/` — Rust MCP App server, tonic gRPC client, zero-dep JSON parser/serializer, quota logic, and embedded `src/app.html`
-- `packaging/` — Deterministic Bazel `.tar.gz` packager
-- `scripts/install.sh` — Local build-and-install helper
+- `server.py` — Zero-dependency Python 3 stdio MCP App server and Connect HTTP+JSON poller
+- `app.html` — Self-contained SEP-1865 detail view (no external fetches)
+- `scripts/install.sh` — Local copy-install helper
+- `tests/test_server.py` — Unit, HTTP Connect integration, and stdio MCP lifecycle tests

@@ -1,6 +1,5 @@
-bazel-*
-target/
+__pycache__/
+*.pyc
+*.pyo
 *.log
-*.tar.gz
-bin/quota_mcp_server
 .DS_Store

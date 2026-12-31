@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "quota_indicator": {
-      "command": "bash",
-      "args": ["${PLUGIN_ROOT}/bin/run.sh"]
+      "command": "python3",
+      "args": ["${PLUGIN_ROOT}/server.py"]
     }
   }
 }
