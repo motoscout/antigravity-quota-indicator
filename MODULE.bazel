@@ -1,0 +1,23 @@
+module(
+    name = "antigravity_quota_indicator",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "rules_rust", version = "0.71.3")
+bazel_dep(name = "rules_pkg", version = "1.0.1")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2021",
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+crate = use_extension("@rules_rust//crate_universe:extension.bzl", "crate")
+crate.from_cargo(
+    name = "crate_index",
+    cargo_lockfile = "//server:Cargo.lock",
+    manifests = ["//server:Cargo.toml"],
+)
+use_repo(crate, "crate_index")

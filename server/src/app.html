@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Antigravity Quota Indicator</title>
+<style>
+  :root {
+    --bg: var(--color-background-primary, #141416);
+    --bg-card: var(--color-background-secondary, #1e1e22);
+    --fg: var(--color-text-primary, #f0f0f2);
+    --fg-muted: var(--color-text-secondary, #a0a0ab);
+    --border: var(--color-border-primary, #2e2e36);
+    --accent: #3b82f6;
+    --font: var(--font-sans, system-ui, -apple-system, sans-serif);
+    --bar-bg: rgba(128, 128, 140, 0.22);
+    --c-healthy: #22c55e;
+    --c-warning: #eab308;
+    --c-low: #ef4444;
+    --c-exhausted: #3f3f46;
+    --c-disabled: #3b82f6;
+    --c-missing: #9ca3af;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 12px;
+  }
+  .header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .title-text {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+  .subtitle {
+    color: var(--fg-muted);
+    font-size: 12px;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .badge.live { color: #22c55e; border-color: rgba(34, 197, 94, 0.4); }
+  .badge.offline { color: #ef4444; border-color: rgba(239, 68, 68, 0.4); }
+  .badge.mock { color: #3b82f6; border-color: rgba(59, 130, 246, 0.4); }
+  button {
+    appearance: none;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  button:hover:not(:disabled) { filter: brightness(1.08); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .card-pip { font-size: 16px; line-height: 1; }
+  .card-status {
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar-track {
+    width: 100%;
+    height: 7px;
+    background: var(--bar-bg);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  .card-note {
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
+  .card-reset {
+    font-size: 11px;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 10px 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 11px;
+    color: var(--fg-muted);
+    margin-bottom: 10px;
+  }
+  .footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--fg-muted);
+    padding: 0 2px;
+  }
+  .err {
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.08);
+    color: #ef4444;
+    font-size: 12px;
+    display: none;
+  }
+  .err.show { display: block; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-left">
+      <div id="titleText" class="title-text">Quotas: ⬜⬜⬜⬜</div>
+      <div class="subtitle">Gemini (5h / Weekly) &middot; 3P Models (5h / Weekly)</div>
+    </div>
+    <div class="header-right">
+      <div id="statusBadge" class="badge">Connecting…</div>
+      <button id="btnRefresh" type="button">Refresh</button>
+    </div>
+  </div>
+
+  <div id="errBox" class="err"></div>
+  <div id="grid" class="grid"></div>
+
+  <div class="legend">
+    <span>🟩 &gt;50%</span>
+    <span>🟨 20–50%</span>
+    <span>🟥 ≤20%</span>
+    <span>⬛ Exhausted</span>
+    <span>🟦 Disabled by weekly</span>
+    <span>⬜ Offline</span>
+  </div>
+
+  <div class="footer">
+    <span id="lastUpdated">Last updated: —</span>
+    <span id="changeCount">list_changed updates: —</span>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  let nextId = 1;
+  let pollTimer = null;
+  const pending = new Map();
+
+  function sendRaw(msg) {
+    window.parent.postMessage(msg, "*");
+  }
+
+  function sendRequest(method, params) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      sendRaw({ jsonrpc: "2.0", id, method, params: params || {} });
+    });
+  }
+
+  function sendNotification(method, params) {
+    sendRaw({ jsonrpc: "2.0", method, params: params || {} });
+  }
+
+  function applyHostContext(ctx) {
+    if (!ctx) return;
+    if (ctx.theme) {
+      document.documentElement.dataset.theme = ctx.theme;
+      if (ctx.theme === "light") {
+        document.documentElement.style.setProperty("--bg", "#f8f9fb");
+        document.documentElement.style.setProperty("--bg-card", "#ffffff");
+        document.documentElement.style.setProperty("--fg", "#18181b");
+        document.documentElement.style.setProperty("--fg-muted", "#52525b");
+        document.documentElement.style.setProperty("--border", "#e4e4e7");
+      } else {
+        document.documentElement.style.setProperty("--bg", "#141416");
+        document.documentElement.style.setProperty("--bg-card", "#1e1e22");
+        document.documentElement.style.setProperty("--fg", "#f0f0f2");
+        document.documentElement.style.setProperty("--fg-muted", "#a0a0ab");
+        document.documentElement.style.setProperty("--border", "#2e2e36");
+      }
+    }
+    const vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === "object") {
+      for (const [k, v] of Object.entries(vars)) {
+        if (typeof v === "string") {
+          document.documentElement.style.setProperty(k, v);
+        }
+      }
+    }
+  }
+
+  function formatResetTime(unixSecs) {
+    if (!unixSecs || unixSecs <= 0) return "";
+    const target = new Date(unixSecs * 1000);
+    const diffMs = target.getTime() - Date.now();
+    const abs = target.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    if (diffMs <= 0) return "Reset: " + abs;
+    const totalMins = Math.floor(diffMs / 60000);
+    const days = Math.floor(totalMins / 1440);
+    const hours = Math.floor((totalMins % 1440) / 60);
+    const mins = totalMins % 60;
+    let rel = "";
+    if (days > 0) rel = days + "d " + hours + "h";
+    else if (hours > 0) rel = hours + "h " + mins + "m";
+    else rel = mins + "m";
+    return "Resets in " + rel + " (" + abs + ")";
+  }
+
+  function barColor(state) {
+    switch (state) {
+      case "healthy": return "var(--c-healthy)";
+      case "warning": return "var(--c-warning)";
+      case "low": return "var(--c-low)";
+      case "exhausted": return "var(--c-exhausted)";
+      case "disabled": return "var(--c-disabled)";
+      default: return "var(--c-missing)";
+    }
+  }
+
+  function barWidth(bucket) {
+    if (bucket.state === "disabled") return "100%";
+    if (bucket.remainingRatio === null || bucket.remainingRatio === undefined) return "0%";
+    const pct = Math.max(0, Math.min(100, bucket.remainingRatio * 100));
+    return pct.toFixed(1) + "%";
+  }
+
+  function showError(msg) {
+    const el = document.getElementById("errBox");
+    if (!msg) {
+      el.textContent = "";
+      el.classList.remove("show");
+      return;
+    }
+    el.textContent = String(msg);
+    el.classList.add("show");
+  }
+
+  function render(data) {
+    if (!data) return;
+    document.getElementById("titleText").textContent = data.title || "Quotas: ⬜⬜⬜⬜";
+
+    const badge = document.getElementById("statusBadge");
+    badge.className = "badge";
+    if (data.mode === "mock") {
+      badge.textContent = "Mock";
+      badge.classList.add("mock");
+    } else if (data.connected) {
+      badge.textContent = "Live";
+      badge.classList.add("live");
+    } else {
+      badge.textContent = "Offline";
+      badge.classList.add("offline");
+    }
+
+    showError(data.error || "");
+
+    const grid = document.getElementById("grid");
+    grid.textContent = "";
+    (data.buckets || []).forEach((b) => {
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const head = document.createElement("div");
+      head.className = "card-head";
+      const lbl = document.createElement("span");
+      lbl.textContent = b.label || "";
+      const pip = document.createElement("span");
+      pip.className = "card-pip";
+      pip.textContent = b.pip || "⬜";
+      head.appendChild(lbl);
+      head.appendChild(pip);
+
+      const st = document.createElement("div");
+      st.className = "card-status";
+      st.textContent = b.status || "Unavailable";
+
+      const track = document.createElement("div");
+      track.className = "bar-track";
+      const fill = document.createElement("div");
+      fill.className = "bar-fill";
+      fill.style.width = barWidth(b);
+      fill.style.background = barColor(b.state);
+      track.appendChild(fill);
+
+      card.appendChild(head);
+      card.appendChild(st);
+      card.appendChild(track);
+
+      if (b.refreshMessage) {
+        const note = document.createElement("div");
+        note.className = "card-note";
+        note.textContent = b.refreshMessage;
+        card.appendChild(note);
+      }
+
+      const resetStr = formatResetTime(b.resetTimeUnix);
+      if (resetStr) {
+        const rst = document.createElement("div");
+        rst.className = "card-reset";
+        rst.textContent = resetStr;
+        card.appendChild(rst);
+      }
+
+      grid.appendChild(card);
+    });
+
+    const ts = data.fetchedAtUnix ? new Date(data.fetchedAtUnix * 1000).toLocaleTimeString() : "—";
+    document.getElementById("lastUpdated").textContent = "Last updated: " + ts;
+    document.getElementById("changeCount").textContent =
+      "list_changed updates: " + String(data.listChangedCount ?? 0);
+  }
+
+  async function callTool(name) {
+    try {
+      const res = await sendRequest("tools/call", { name, arguments: {} });
+      if (res && res.structuredContent) {
+        render(res.structuredContent);
+      } else if (res && res.isError) {
+        showError("Tool error: " + JSON.stringify(res.content || res));
+      }
+    } catch (e) {
+      showError("Request failed: " + (e && e.message ? e.message : JSON.stringify(e)));
+    }
+  }
+
+  function startAutoPoll() {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+    }
+    pollTimer = setInterval(() => {
+      callTool("open_quota_indicator");
+    }, 15000);
+  }
+
+  window.addEventListener("message", (event) => {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
+
+    if (msg.id !== undefined && !msg.method && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(msg.error);
+      else resolve(msg.result);
+      return;
+    }
+
+    if (msg.id !== undefined && msg.method) {
+      if (msg.method === "ping") {
+        sendRaw({ jsonrpc: "2.0", id: msg.id, result: {} });
+      } else {
+        sendRaw({
+          jsonrpc: "2.0",
+          id: msg.id,
+          error: { code: -32601, message: "Method not found: " + msg.method },
+        });
+      }
+      return;
+    }
+
+    if (msg.method === "ui/notifications/host-context-changed") {
+      applyHostContext(msg.params);
+    } else if (msg.method === "ui/notifications/tool-result") {
+      if (msg.params && msg.params.structuredContent) {
+        render(msg.params.structuredContent);
+      }
+    }
+  });
+
+  const btnRefresh = document.getElementById("btnRefresh");
+  btnRefresh.addEventListener("click", async () => {
+    btnRefresh.disabled = true;
+    try {
+      await callTool("refresh_quota");
+    } finally {
+      btnRefresh.disabled = false;
+    }
+  });
+
+  (async function init() {
+    try {
+      const result = await sendRequest("ui/initialize", {
+        protocolVersion: "2026-01-26",
+        appInfo: { name: "antigravity-quota-indicator", version: "0.1.0" },
+        appCapabilities: {},
+      });
+      if (result && result.hostContext) {
+        applyHostContext(result.hostContext);
+      }
+      sendNotification("ui/notifications/initialized", {});
+      await callTool("open_quota_indicator");
+      startAutoPoll();
+    } catch (e) {
+      showError("ui/initialize failed: " + (e && e.message ? e.message : JSON.stringify(e)));
+    }
+  })();
+})();
+</script>
+</body>
+</html>

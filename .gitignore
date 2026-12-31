@@ -1,0 +1,6 @@
+bazel-*
+target/
+*.log
+*.tar.gz
+bin/quota_mcp_server
+.DS_Store

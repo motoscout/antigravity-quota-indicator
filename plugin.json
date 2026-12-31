@@ -1,0 +1,13 @@
+{
+  "name": "antigravity-quota-indicator",
+  "displayName": "Antigravity Quota Indicator",
+  "description": "Live AI model quota indicator in the Antigravity navigation drawer with a detailed breakdown view, compiled hermetically in Rust with Bazel.",
+  "version": "0.1.0",
+  "logo": "assets/logo.svg",
+  "repository": "https://github.com/motoscout/antigravity-quota-indicator",
+  "suggestedPrompts": [
+    "Open the Antigravity Quota Indicator panel",
+    "Check my current Gemini and third-party model quota status",
+    "Show when my 5-hour and weekly quotas reset"
+  ]
+}
